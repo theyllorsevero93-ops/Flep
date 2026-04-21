@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>FlepeBird FINAL BOSS 🔥 - Versão Corrigida</title>
+
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+  /* Fundo de céu simples com gradiente */
+  background: linear-gradient(#2b9cff, #a1d6ff);
+  font-family: Arial, sans-serif;
+}
+
+canvas {
+  display: block;
+  margin: auto;
+  box-shadow: 0 0 20px rgba(0,0,0,0.5);
+  border-radius: 8px;
+}
+
+#btn {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 15px 30px;
+  font-size: 18px;
+  border: none;
+  border-radius: 12px;
+  background: #00ff88;
+  color: #00331a;
+  font-weight: bold;
+  cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="game" width="400" height="600"></canvas>
+<button id="btn">PULAR / COMEÇAR</button>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+// --- 🖼️ GERADOR DE FUNDO (SEM IMAGENS) ---
+// Em vez de carregar imagens, vamos desenhar os prédios diretamente no canvas
+// para garantir que o código funcione imediatamente.
+
+function drawBackground() {
+  // Gradiente do Céu (já no CSS, mas desenhamos de novo para limpar o canvas)
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, 600);
+  skyGrad.addColorStop(0, "#2b9cff");
+  skyGrad.addColorStop(1, "#a1d6ff");
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, 400, 600);
+
+  // Cidade Distante (Tom azulado)
+  ctx.fillStyle = "#6caade";
+  for(let i=0; i<15; i++){
+    ctx.fillRect(i*30, 450 - (Math.sin(i)*50), 20, 150);
+  }
+
+  // Cidade Média (Tom acinzentado)
+  ctx.fillStyle = "#8a8a8a";
+  for(let i=0; i<10; i++){
+    ctx.fillRect(i*50 - 20, 400 - (Math.cos(i)*60), 40, 200);
+  }
+
+  // Cidade Próxima (Tom escuro)
+  ctx.fillStyle = "#3d3d3d";
+  for(let i=0; i<8; i++){
+    ctx.fillRect(i*60 - 40, 350 - (Math.sin(i*2)*70), 50, 250);
+  }
+}
+
+// --- 🐤 PLAYER (SEM IMAGEM EXTERNA) ---
+function drawBird(x, y, angle) {
+  ctx.save();
+  ctx.translate(x + 15, y + 15);
+  ctx.rotate(angle);
+
+  // Corpo do Passarinho
+  ctx.fillStyle = "#ffff00"; // Amarelo
+  ctx.beginPath();
+  ctx.arc(0, 0, 15, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Olho
+  ctx.fillStyle = "black";
+  ctx.beginPath();
+  ctx.arc(8, -3, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bico
+  ctx.fillStyle = "#ff6600"; // Laranja
+  ctx.beginPath();
+  ctx.moveTo(13, 2);
+  ctx.lineTo(20, 0);
+  ctx.lineTo(13, -2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// --- ⚙️ ESTADO DO JOGO ---
+let state = "menu"; // Pode ser "menu", "playing", "gameover"
+
+let bird = {
+  x: 60,
+  y: 200,
+  vel: 0,
+  gravity: 0.55,
+  lift: -9
+};
+
+let pipes = [];
+let particles = [];
+let frame = 0;
+let score = 0;
+let best = localStorage.getItem("best_boss") || 0; // Guardar o recorde
+let shake = 0;
+
+// Neblina simples
+let fog = Array.from({length:30}, ()=>({
+  x: Math.random()*400,
+  y: Math.random()*600,
+  s: 0.2 + Math.random()*0.5
+}));
+
+// --- 🕹️ CONTROLES ---
+function jump(){
+  if(state === "menu"){
+    reset();
+    state = "playing";
+    return; // Evita pular no primeiro clique
+  }
+
+  if(state === "playing"){
+    bird.vel = bird.lift;
+    shake = 6; // Efeito de tremor
+    spawnParticles(bird.x, bird.y); // Efeito de penas
+  }
+
+  if(state === "gameover"){
+    // Se o jogo acabou, voltar para o menu
+    state = "menu";
+  }
+}
+
+// Clique no Canvas ou no Botão
+document.addEventListener("click", jump);
+document.getElementById("btn").onclick = jump;
+
+// --- 🔁 RECOMEÇAR JOGO ---
+function reset(){
+  bird.y = 200;
+  bird.vel = 0;
+  pipes = [];
+  particles = [];
+  score = 0;
+  frame = 0;
+}
+
+// --- ✨ EFEITOS ESPECIAIS ---
+function spawnParticles(x, y){
+  // Partículas amarelas (simulando penas)
+  for(let i=0; i<8; i++){
+    particles.push({
+      x: x + 15, // Centralizar
+      y: y + 15,
+      vx:(Math.random()-0.5)*4,
+      vy:(Math.random()-0.5)*4,
+      life:25,
+      color: `hsl(60, 100%, ${60 + Math.random()*20}%)`
+    });
+  }
+}
+
+// --- 🔄 ATUALIZAÇÃO DA LÓGICA ---
+function update(){
+  if(state !== "playing") return;
+
+  // Movimento do Pássaro
+  bird.vel += bird.gravity;
+  bird.y += bird.vel;
+
+  // Spawn de Canos (Prédios)
+  if(frame % 130 === 0){
+    let top = Math.random()*220+80; // Altura mínima de 80
+    pipes.push({x:450, top, gap:160, passed:false});
+  }
+
+  // Movimento dos Canos
+  pipes.forEach(p => p.x -= 2.8);
+
+  // Pontuação
+  pipes.forEach(p => {
+    if(!p.passed && p.x + 60 < bird.x){
+      score++;
+      p.passed = true;
+    }
+  });
+
+  // Limpeza de Canos
+  pipes = pipes.filter(p => p.x > -80);
+
+  // Colisão
+  pipes.forEach(p => {
+    // Usamos um retângulo menor para a colisão do passarinho (25x25)
+    if(
+      bird.x < p.x + 60 &&
+      bird.x + 25 > p.x &&
+      (bird.y < p.top || bird.y > p.top + p.gap)
+    ){
+      gameOver();
+    }
+  });
+
+  // Colisão com o chão/teto
+  if(bird.y > 585 || bird.y < -10) gameOver();
+
+  // Atualizar Partículas
+  particles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.2; // Gravidade nas partículas
+    p.life--;
+  });
+  particles = particles.filter(p => p.life > 0);
+
+  // Mover Neblina
+  fog.forEach(f => {
+    f.x -= f.s;
+    if(f.x < -20){
+      f.x = 420;
+      f.y = Math.random()*600;
+    }
+  });
+
+  // Incrementar frame
+  frame++;
+
+  // Diminuir o tremor da tela
+  if(shake > 0) shake -= 0.5;
+}
+
+// --- 💥 GAME OVER ---
+function gameOver(){
+  state = "gameover";
+  shake = 20; // Tremor forte no game over
+  spawnParticles(bird.x, bird.y); // Muitas partículas
+
+  // Salvar Recorde
+  if(score > best){
+    best = score;
+    localStorage.setItem("best_boss", best);
+  }
+}
+
+// --- 🖌️ DESENHAR NA TELA ---
+function draw(){
+  ctx.save();
+
+  // Efeito de Tremor da Tela (Shake)
+  if(state === "playing" || state === "gameover"){
+      ctx.translate(
+        (Math.random()*shake - shake/2),
+        (Math.random()*shake - shake/2)
+      );
+  }
+
+  ctx.clearRect(0,0,400,600);
+
+  // 1. Desenhar a Cidade (Fundo)
+  drawBackground();
+
+  // 2. Desenhar Canos (Prédios de Obstáculo)
+  pipes.forEach(p => {
+    // Gradiente verde para os canos
+    let grad = ctx.createLinearGradient(p.x, 0, p.x + 60, 0);
+    grad.addColorStop(0, "#00ff88"); // Verde Neon
+    grad.addColorStop(1, "#007744"); // Verde Escuro
+
+    ctx.fillStyle = grad;
+    
+    // Cano Superior
+    ctx.fillRect(p.x, 0, 60, p.top);
+    // Beiral Superior
+    ctx.fillRect(p.x - 5, p.top - 15, 70, 15);
+
+    // Cano Inferior
+    ctx.fillRect(p.x, p.top + p.gap, 60, 600 - (p.top + p.gap));
+    // Beiral Inferior
+    ctx.fillRect(p.x - 5, p.top + p.gap, 70, 15);
+  });
+
+  // 3. Desenhar Partículas (Penas)
+  particles.forEach(p => {
+    ctx.fillStyle = p.color;
+    // Partículas ficam menores no fim da vida
+    let size = 3 * (p.life / 25);
+    ctx.fillRect(p.x, p.y, size, size);
+  });
+
+  // 4. Desenhar Neblina
+  ctx.fillStyle = "rgba(255, 255, 255, 0.1)"; // Neblina bem suave
+  fog.forEach(f => {
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, 20 * (0.5 + f.s), 0, Math.PI*2); // Tamanho varia um pouco
+    ctx.fill();
+  });
+
+  // 5. Desenhar Passarinho
+  // Ângulo baseado na velocidade vertical
+  let angle = Math.max(Math.min(bird.vel * 0.05, 0.6), -0.6);
+  drawBird(bird.x, bird.y, angle);
+
+  // 6. Desenhar HUD (Score)
+  ctx.fillStyle = "white";
+  ctx.font = "bold 22px Arial";
+  ctx.fillText("Placar: " + score, 15, 35);
+  ctx.font = "16px Arial";
+  ctx.fillText("Recorde: " + best, 15, 60);
+
+  // 7. Desenhar Telas Especiais (Menu / Game Over)
+  ctx.textAlign = "center"; // Centralizar texto
+
+  if(state === "menu"){
+    ctx.fillStyle = "rgba(0,0,0,0.5)";
+    ctx.fillRect(0, 0, 400, 600); // Fundo escuro
+
+    ctx.fillStyle = "#ffff00"; // Título Amarelo
+    ctx.font = "bold 28px Arial";
+    ctx.fillText("FLEPEBIRD FINAL BOSS 🔥", 200, 260);
+    
+    ctx.fillStyle = "white";
+    ctx.font = "18px Arial";
+    ctx.fillText("Clique ou Pressione PULAR", 200, 310);
+  }
+
+  if(state === "gameover"){
+    ctx.fillStyle = "rgba(255, 0, 0, 0.4)"; // Fundo avermelhado
+    ctx.fillRect(0, 0, 400, 600);
+
+    ctx.fillStyle = "black";
+    ctx.font = "bold 40px Arial";
+    ctx.fillText("GAME OVER", 200, 280);
+
+    ctx.fillStyle = "white";
+    ctx.font = "18px Arial";
+    ctx.fillText("Clique para Voltar ao Menu", 200, 320);
+  }
+
+  // Restaurar a posição do canvas após o tremor
+  ctx.restore();
+}
+
+// --- ♾️ LOOP PRINCIPAL ---
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// Iniciar o jogo
+drawBackground(); // Desenhar o fundo uma vez antes de começar
+loop();
+
+</script>
+
+</body>
+</html>
